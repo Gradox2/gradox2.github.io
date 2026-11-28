@@ -187,8 +187,17 @@ export const api = {
       request('api/auth/login', { method: 'POST', body: payload, auth: false }),
     register: (payload) =>
       request('api/auth/register', { method: 'POST', body: payload, auth: false }),
-    verify: (token) =>
-      request(`api/auth/verify${qs({ token })}`, { auth: false }),
+    confirmVerification: (token) =>
+      request(`api/auth/verify/confirm${qs({ token })}`, {
+        method: 'POST',
+        auth: false,
+      }),
+    resendVerification: (email) =>
+      request('api/auth/verify/resend', {
+        method: 'POST',
+        body: { email },
+        auth: false,
+      }),
     logout: (refreshToken) =>
       request('api/auth/logout', { method: 'POST', body: { refreshToken }, auth: false }),
     requestPasswordReset: (email) =>

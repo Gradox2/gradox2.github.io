@@ -16,6 +16,7 @@ const pageTitles = [
   [/^\/comunidad/, 'Comunidad y reglas · Gradox'],
   [/^\/acceso/, 'Iniciar sesión · Gradox'],
   [/^\/registro/, 'Crear cuenta · Gradox'],
+  [/^\/verify/, 'Verificar cuenta · Gradox'],
   [/^\/verificar/, 'Verificar cuenta · Gradox'],
   [/^\/recuperar/, 'Recuperar contraseña · Gradox'],
   [/^\/perfil/, 'Tu perfil · Gradox'],

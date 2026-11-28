@@ -10,6 +10,7 @@ import {
 } from '@phosphor-icons/react'
 import { api } from '../lib/api'
 import { AuthLayout, PasswordToggle } from '../components/auth/AuthLayout'
+import { ResendVerificationForm } from '../components/auth/ResendVerificationForm'
 import { Button } from '../components/ui/Button'
 import { Input, Select } from '../components/ui/Field'
 
@@ -97,7 +98,7 @@ export function RegisterPage() {
       <AuthLayout
         eyebrow="Registro"
         title="Revisa tu correo"
-        description="Hemos enviado un enlace de verificación. La cuenta se activará cuando lo abras."
+        description="Hemos enviado un enlace de verificación. Ábrelo y pulsa «Verificar mi cuenta» para activar la cuenta."
         footer={
           <p className="text-sm text-ink-soft">
             ¿Ya lo has verificado?{' '}
@@ -117,7 +118,8 @@ export function RegisterPage() {
           </p>
           <div className="mt-4 space-y-2 border-t border-ink/8 pt-4 text-xs leading-5 text-ink-soft">
             {[
-              'El enlace te devuelve a Gradox y activa tu cuenta.',
+              'El enlace abre la página de confirmación de Gradox.',
+              'Pulsa el botón para activar la cuenta.',
               'Después podrás iniciar sesión con tu alias y contraseña.',
             ].map((item) => (
               <p key={item} className="flex gap-2">
@@ -127,7 +129,13 @@ export function RegisterPage() {
             ))}
           </div>
         </div>
-        <Button to="/acceso" variant="ghost" className="mt-5 w-full">
+        <div className="mt-4 rounded-2xl border border-ink/8 bg-white/40 p-4">
+          <ResendVerificationForm
+            defaultEmail={sentTo}
+            description="¿No te ha llegado o el enlace ha caducado? Pide un correo nuevo."
+          />
+        </div>
+        <Button to="/acceso" variant="ghost" className="mt-4 w-full">
           Volver al acceso
         </Button>
       </AuthLayout>

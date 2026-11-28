@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
 import { ProtectedRoute } from './components/layout/ProtectedRoute'
 import { HomePage } from './pages/HomePage'
@@ -34,6 +34,11 @@ const GovernancePage = lazyPage(() => import('./pages/GovernancePage'), 'Governa
 const AdminPage = lazyPage(() => import('./pages/AdminPage'), 'AdminPage')
 const NotFoundPage = lazyPage(() => import('./pages/NotFoundPage'), 'NotFoundPage')
 
+function LegacyVerifyRedirect() {
+  const location = useLocation()
+  return <Navigate to={`/verify${location.search}`} replace />
+}
+
 export default function App() {
   return (
     <Routes>
@@ -47,7 +52,8 @@ export default function App() {
 
         <Route path="acceso" element={<LoginPage />} />
         <Route path="registro" element={<RegisterPage />} />
-        <Route path="verificar" element={<VerifyPage />} />
+        <Route path="verify" element={<VerifyPage />} />
+        <Route path="verificar" element={<LegacyVerifyRedirect />} />
         <Route path="recuperar" element={<RecoverPasswordPage />} />
 
         <Route

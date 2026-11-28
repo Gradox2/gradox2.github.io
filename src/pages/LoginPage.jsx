@@ -4,8 +4,10 @@ import { toast } from 'sonner'
 import { ArrowRight } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { AuthLayout, PasswordToggle } from '../components/auth/AuthLayout'
+import { ResendVerificationForm } from '../components/auth/ResendVerificationForm'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Field'
+import { isUnverifiedError, loginErrorMessage } from '../lib/errors'
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -14,6 +16,7 @@ export function LoginPage() {
   const [form, setForm] = useState({ username: '', password: '' })
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [unverified, setUnverified] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const update = (key, value) => setForm((prev) => ({ ...prev, [key]: value }))
@@ -21,6 +24,7 @@ export function LoginPage() {
   const submit = async (event) => {
     event.preventDefault()
     setError('')
+    setUnverified(false)
     setLoading(true)
     try {
       const auth = await login({ username: form.username.trim(), password: form.password })
@@ -28,7 +32,11 @@ export function LoginPage() {
       const degreeHome = auth.degreeCode ? `/grados/${auth.degreeCode}` : '/grados'
       navigate(location.state?.from || degreeHome, { replace: true })
     } catch (requestError) {
-      setError(requestError.message)
+      if (isUnverifiedError(requestError)) {
+        setUnverified(true)
+      } else {
+        setError(loginErrorMessage(requestError))
+      }
     } finally {
       setLoading(false)
     }
@@ -103,6 +111,19 @@ export function LoginPage() {
           </Button>
         </div>
       </form>
+
+      {unverified && (
+        <div className="mt-4 space-y-4 rounded-2xl border border-aqua-200/70 bg-aqua-50/55 p-4">
+          <div>
+            <p className="text-sm font-semibold text-ink">Tu cuenta todavía no está verificada</p>
+            <p className="mt-1 text-[0.68rem] leading-5 text-ink-soft">
+              La cuenta existe, pero falta confirmar el correo. Pulsa el botón del enlace que te
+              enviamos o pide uno nuevo.
+            </p>
+          </div>
+          <ResendVerificationForm />
+        </div>
+      )}
     </AuthLayout>
   )
 }
