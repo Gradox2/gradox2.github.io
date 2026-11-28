@@ -17,6 +17,7 @@ import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useDegreeScope } from '../hooks/useDegreeScope'
 import { degreeErrorMessage } from '../lib/degree'
+import { downloadErrorMessage } from '../lib/errors'
 import { statusMeta, typeMeta, visibilityMeta } from '../lib/constants'
 import { formatDate } from '../lib/format'
 import { Button, TextLink } from '../components/ui/Button'
@@ -59,7 +60,7 @@ export function ProposalDetailPage() {
         description: 'Enlace privado válido durante 2 minutos.',
       })
     },
-    onError: (error) => toast.error(degreeErrorMessage(error)),
+    onError: (error) => toast.error(downloadErrorMessage(error)),
   })
 
   const cancelMutation = useMutation({
@@ -114,7 +115,7 @@ export function ProposalDetailPage() {
         <ReadOnlyNotice
           className="mt-6"
           title={`Esta propuesta pertenece a ${proposal.degreeName || 'otro grado'}`}
-          description="Puedes consultar el archivo y el recuento. Solo los estudiantes de ese grado pueden votar."
+          description="Puedes consultar los datos y el recuento. El archivo y el voto están reservados a los estudiantes de ese grado."
         />
       )}
       {scope.isPlatformAdmin && (
@@ -215,7 +216,11 @@ export function ProposalDetailPage() {
 
           <div className="relative mt-5 flex items-start gap-2.5 rounded-3xl bg-white/30 px-4 py-3">
             <Info size={16} className="mt-0.5 shrink-0 text-aqua-700" aria-hidden="true" />
-            <p className="text-[0.68rem] leading-5 text-ink-soft">Abre el archivo antes de votar.</p>
+            <p className="text-[0.68rem] leading-5 text-ink-soft">
+              {scope.isReadOnly || scope.needsDegree
+                ? 'El archivo solo está disponible para estudiantes del grado de la propuesta.'
+                : 'Abre el archivo antes de votar.'}
+            </p>
           </div>
 
           {pending && isOwner && (

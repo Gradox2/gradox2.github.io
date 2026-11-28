@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowUpRight, DownloadSimple, Eye, EyeSlash, Star } from '@phosphor-icons/react'
 import { api } from '../../lib/api'
+import { downloadErrorMessage } from '../../lib/errors'
 import { typeMeta, visibilityMeta } from '../../lib/constants'
 import { scoreLabel } from '../../lib/format'
 import { TypeBadge } from '../ui/Badge'
@@ -21,7 +22,7 @@ export function FileRow({ file, showDegree = false }) {
       anchor.click()
       toast.success('Descarga preparada')
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(downloadErrorMessage(error)),
   })
 
   return (

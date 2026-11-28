@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { Check, ThumbsDown, ThumbsUp, UsersFour, X } from '@phosphor-icons/react'
 import { api } from '../../lib/api'
 import { useAuth } from '../../context/AuthContext'
-import { degreeErrorMessage } from '../../lib/degree'
+import { isDuplicateVoteError, voteErrorMessage } from '../../lib/errors'
 import { useDegreeScope } from '../../hooks/useDegreeScope'
 import { Button } from '../ui/Button'
 import { Skeleton } from '../ui/Spinner'
@@ -46,6 +46,31 @@ export function VoteBox({
     queryClient.invalidateQueries({ queryKey: ['vote-results', String(proposalId)] })
     queryClient.invalidateQueries({ queryKey: ['my-vote', String(proposalId)] })
     queryClient.invalidateQueries({ queryKey: ['proposals'] })
+    queryClient.invalidateQueries({ queryKey: ['proposal', String(proposalId)] })
+    queryClient.invalidateQueries({ queryKey: ['promotion', String(proposalId)] })
+  }
+
+  const handleVoteError = (error) => {
+    if (isDuplicateVoteError(error)) {
+      // Otra petición del mismo usuario ganó la carrera: no es un error
+      // inesperado, su voto ya existe. Refrescamos para reflejarlo.
+      toast.info(voteErrorMessage(error))
+      invalidate()
+      return
+    }
+    toast.error(voteErrorMessage(error))
+    if (error?.code === 'PROPOSAL_CLOSED' || error?.code === 'CONCURRENT_MODIFICATION') {
+      invalidate()
+    }
+  }
+
+  const handleRetractError = (error) => {
+    if (error?.code === 'NOT_FOUND') {
+      toast.info('No había ningún voto que retirar. Actualizamos el recuento.')
+      invalidate()
+      return
+    }
+    handleVoteError(error)
   }
 
   const voteMutation = useMutation({
@@ -54,7 +79,7 @@ export function VoteBox({
       toast.success(upvote ? 'Voto a favor registrado' : 'Voto en contra registrado')
       invalidate()
     },
-    onError: (error) => toast.error(degreeErrorMessage(error)),
+    onError: handleVoteError,
   })
 
   const retractMutation = useMutation({
@@ -63,7 +88,7 @@ export function VoteBox({
       toast.success('Voto retirado')
       invalidate()
     },
-    onError: (error) => toast.error(degreeErrorMessage(error)),
+    onError: handleRetractError,
   })
 
   const upvotes = Number(resultsQuery.data?.upvotes || 0)

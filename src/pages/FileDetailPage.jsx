@@ -22,6 +22,7 @@ import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useDegreeScope } from '../hooks/useDegreeScope'
 import { degreeErrorMessage } from '../lib/degree'
+import { downloadErrorMessage, isDuplicateVoteError, voteErrorMessage } from '../lib/errors'
 import { VISIBILITY, typeMeta, visibilityMeta } from '../lib/constants'
 import { scoreLabel } from '../lib/format'
 import { Badge, TypeBadge } from '../components/ui/Badge'
@@ -143,18 +144,32 @@ export function FileDetailPage() {
         description: 'El enlace es privado y caduca en 2 minutos.',
       })
     },
-    onError: (error) => toast.error(degreeErrorMessage(error)),
+    onError: (error) => toast.error(downloadErrorMessage(error)),
   })
+
+  const refreshFileScores = () => {
+    queryClient.invalidateQueries({ queryKey: ['file', String(fileId)] })
+    queryClient.invalidateQueries({ queryKey: ['files'] })
+  }
 
   const voteMutation = useMutation({
     mutationFn: (upvote) => api.files.vote(fileId, upvote),
     onSuccess: (data) => {
       setMyVote(Boolean(data?.inFavor))
       toast.success(data?.inFavor ? 'Voto positivo registrado' : 'Voto negativo registrado')
-      queryClient.invalidateQueries({ queryKey: ['file', String(fileId)] })
-      queryClient.invalidateQueries({ queryKey: ['files'] })
+      refreshFileScores()
     },
-    onError: (error) => toast.error(degreeErrorMessage(error)),
+    onError: (error) => {
+      if (isDuplicateVoteError(error)) {
+        // El índice único (file_id, voter_id) ganó la carrera: ya existía una
+        // puntuación de este usuario. No es un 500 ni un error inesperado.
+        toast.info(voteErrorMessage(error, { kind: 'file' }))
+        refreshFileScores()
+        return
+      }
+      toast.error(voteErrorMessage(error, { kind: 'file' }))
+      if (error?.code === 'CONCURRENT_MODIFICATION') refreshFileScores()
+    },
   })
 
   const retractMutation = useMutation({
@@ -162,10 +177,16 @@ export function FileDetailPage() {
     onSuccess: () => {
       setMyVote(null)
       toast.success('Voto retirado')
-      queryClient.invalidateQueries({ queryKey: ['file', String(fileId)] })
-      queryClient.invalidateQueries({ queryKey: ['files'] })
+      refreshFileScores()
     },
-    onError: (error) => toast.error(degreeErrorMessage(error)),
+    onError: (error) => {
+      if (error?.code === 'NOT_FOUND') {
+        toast.info('No había ninguna puntuación que retirar. Actualizamos el recuento.')
+        refreshFileScores()
+        return
+      }
+      toast.error(voteErrorMessage(error, { kind: 'file' }))
+    },
   })
 
   const visibilityMutation = useMutation({
