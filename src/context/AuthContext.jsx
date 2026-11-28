@@ -6,21 +6,52 @@ import {
   useMemo,
   useState,
 } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, sessionStore, onSessionChange } from '../lib/api'
+import { toast } from 'sonner'
+import {
+  api,
+  sessionStore,
+  onSessionChange,
+  onSessionExpired,
+} from '../lib/api'
 
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
+  const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
   const [session, setSession] = useState(() => sessionStore.read())
 
   useEffect(() => onSessionChange(setSession), [])
 
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        setSession(null)
+        queryClient.clear()
+        const from = `${window.location.pathname}${window.location.search}`
+        const onLogin = /\/acceso\/?$/.test(window.location.pathname)
+        if (!onLogin) {
+          toast.error('Tu sesión ha caducado. Inicia sesión de nuevo.')
+          navigate('/acceso', { replace: true, state: { from } })
+        }
+      }),
+    [navigate, queryClient],
+  )
+
+  // En las pantallas de acceso/verificación no consultamos /users/me con una
+  // sesión vieja: así el enlace de verificación no se ve interrumpido por un
+  // token caducado y el usuario puede confirmar su cuenta sin iniciar sesión.
+  const isAuthRoute = /^\/(acceso|registro|verify|verificar|recuperar)(\/|$)/.test(
+    location.pathname,
+  )
+
   const profileQuery = useQuery({
     queryKey: ['me', session?.username],
     queryFn: () => api.users.me(),
-    enabled: Boolean(session?.token),
+    enabled: Boolean(session?.token) && !isAuthRoute,
     staleTime: 45_000,
     retry: 1,
   })

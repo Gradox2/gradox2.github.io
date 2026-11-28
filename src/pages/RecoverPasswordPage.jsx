@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle, Key, PaperPlaneTilt } from '@phosphor-icons/react'
-import { api } from '../lib/api'
+import { api, sessionStore } from '../lib/api'
 import { AuthLayout, PasswordToggle } from '../components/auth/AuthLayout'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Field'
@@ -45,6 +45,8 @@ export function RecoverPasswordPage() {
     setLoading(true)
     try {
       await api.auth.resetPassword({ token, newPassword: password })
+      // El reset también invalida cualquier sesión abierta en este navegador.
+      sessionStore.clear()
       setDone(true)
     } catch (requestError) {
       setError(requestError.message)

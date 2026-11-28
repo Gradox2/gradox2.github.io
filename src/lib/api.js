@@ -1,3 +1,5 @@
+import { RATE_LIMIT_MESSAGE } from './errors'
+
 const configuredApiUrl = (import.meta.env.VITE_API_URL || '').trim()
 const apiPort = (import.meta.env.VITE_API_PORT || '8080').trim()
 const inferredApiUrl =
@@ -7,6 +9,7 @@ const inferredApiUrl =
 const API_BASE = (configuredApiUrl || inferredApiUrl).replace(/\/+$/, '')
 const SESSION_KEY = 'gradox.session'
 const SESSION_EVENT = 'gradox:session'
+const SESSION_EXPIRED_EVENT = 'gradox:session-expired'
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = 'UNKNOWN' } = {}) {
@@ -46,7 +49,23 @@ export const onSessionChange = (handler) => {
   return () => window.removeEventListener(SESSION_EVENT, listener)
 }
 
+export const onSessionExpired = (handler) => {
+  window.addEventListener(SESSION_EXPIRED_EVENT, handler)
+  return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handler)
+}
+
 let refreshPromise = null
+let expiryNotified = false
+
+function expireSession() {
+  sessionStore.clear()
+  if (expiryNotified) return
+  expiryNotified = true
+  window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT))
+  window.setTimeout(() => {
+    expiryNotified = false
+  }, 1000)
+}
 
 async function refreshSession() {
   const session = sessionStore.read()
@@ -59,7 +78,7 @@ async function refreshSession() {
       body: JSON.stringify({ refreshToken: session.refreshToken }),
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error('No se pudo renovar la sesión')
+        if (!response.ok) return null
         const data = await response.json()
         const next = {
           token: data.token,
@@ -74,10 +93,7 @@ async function refreshSession() {
         sessionStore.write(next)
         return next
       })
-      .catch(() => {
-        sessionStore.clear()
-        return null
-      })
+      .catch(() => null)
       .finally(() => {
         refreshPromise = null
       })
@@ -138,11 +154,16 @@ async function request(
     )
   }
 
-  if (response.status === 401 && auth && retry) {
-    const refreshed = await refreshSession()
-    if (refreshed) {
-      return request(path, { method, body, form, auth, retry: false, signal })
+  if (response.status === 401 && auth) {
+    if (retry) {
+      const refreshed = await refreshSession()
+      if (refreshed) {
+        return request(path, { method, body, form, auth, retry: false, signal })
+      }
     }
+    // El access token ya no vale y el refresh tampoco (contraseña cambiada, grado
+    // corregido por administración o sesión revocada): logout local y redirección.
+    if (session?.token) expireSession()
   }
 
   const payload = await parseResponse(response)
@@ -159,9 +180,13 @@ async function request(
             : response.status === 403
               ? 'No tienes permisos para realizar esta acción.'
               : response.status === 429
-                ? 'Demasiados intentos. Espera un momento antes de volver a probar.'
+                ? RATE_LIMIT_MESSAGE
                 : 'La operación no se pudo completar.'
-    throw new ApiError(messageFromPayload(payload, fallback), {
+    const message =
+      code === 'RATE_LIMIT_EXCEEDED'
+        ? RATE_LIMIT_MESSAGE
+        : messageFromPayload(payload, fallback)
+    throw new ApiError(message, {
       status: response.status,
       code,
     })

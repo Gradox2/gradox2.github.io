@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
@@ -61,11 +61,13 @@ export function ProfilePage() {
     profileError,
     refreshProfile,
     updateProfile,
+    logout,
     isMaster,
     isPlatformAdmin,
     degreeName,
     degreeCode,
   } = useAuth()
+  const navigate = useNavigate()
   const fileInputRef = useRef(null)
   const [editOpen, setEditOpen] = useState(false)
   const [form, setForm] = useState({ username: '', password: '', confirm: '' })
@@ -89,9 +91,23 @@ export function ProfilePage() {
       if (!Object.keys(payload).length) {
         throw new Error('No has cambiado nada.')
       }
-      return api.users.updateMe(payload)
+      const passwordChanged = Boolean(form.password)
+      const nextProfile = await api.users.updateMe(payload)
+      return { nextProfile, passwordChanged }
     },
-    onSuccess: (nextProfile) => {
+    onSuccess: async ({ nextProfile, passwordChanged }) => {
+      if (passwordChanged) {
+        // El backend incrementa la versión del token y revoca los refresh tokens:
+        // la sesión actual ya no sirve, así que cerramos y pedimos login de nuevo.
+        setEditOpen(false)
+        setForm({ username: '', password: '', confirm: '' })
+        toast.success('Contraseña actualizada', {
+          description: 'Por seguridad, vuelve a iniciar sesión.',
+        })
+        await logout()
+        navigate('/acceso', { replace: true })
+        return
+      }
       updateProfile(nextProfile)
       toast.success('Perfil actualizado')
       setEditOpen(false)
