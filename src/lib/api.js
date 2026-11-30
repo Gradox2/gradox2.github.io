@@ -268,6 +268,7 @@ export const api = {
 
   files: {
     list: (signal) => request('files/all', { signal }),
+    page: (params = {}, signal) => request(`files${qs(params)}`, { signal }),
     get: (id, signal) => request(`files/${id}`, { signal }),
     download: (id) => request(`files/${id}/download`),
     vote: (id, upvote) =>

@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
   BookOpenText,
   FunnelSimple,
@@ -16,7 +16,7 @@ import { Skeleton } from '../components/ui/Spinner'
 import { EmptyState, ErrorState } from '../components/ui/States'
 import { Button } from '../components/ui/Button'
 import { formatNumber } from '../lib/format'
-import { FILE_TYPES } from '../lib/constants'
+
 import { cn } from '../lib/cn'
 
 const types = [
@@ -27,18 +27,13 @@ const types = [
   { value: 'OTRO', label: 'Otros' },
 ]
 
-const searchAliases = {
-  APUNTES: 'apuntes apunte teoria temario',
-  EXAMEN: 'examen examenes prueba',
-  EJERCICIO: 'ejercicio ejercicios practica practicas resuelto resueltos',
-  OTRO: 'otro material',
+// El orden se resuelve en el servidor; esto solo traduce la etiqueta de la UI.
+const SORTS = {
+  relevancia: 'recent',
+  valoracion: 'top',
+  nombre: 'title',
+  asignatura: 'subject',
 }
-
-const normalizeSearch = (value = '') =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
 
 export function ExplorePage() {
   const [params, setParams] = useSearchParams()
@@ -49,9 +44,41 @@ export function ExplorePage() {
   const subjectParam = params.get('asignatura') || ''
   const sort = params.get('orden') || 'relevancia'
 
-  const filesQuery = useQuery({
-    queryKey: ['files'],
-    queryFn: ({ signal }) => api.files.list(signal),
+  // La búsqueda va al servidor: sin debounce, cada tecla sería una petición.
+  const [debouncedQuery, setDebouncedQuery] = useState(query)
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 300)
+    return () => clearTimeout(timer)
+  }, [query])
+
+  const filesQuery = useInfiniteQuery({
+    queryKey: [
+      'files-page',
+      {
+        q: debouncedQuery,
+        type,
+        degreeId: degreeParam,
+        courseId: course,
+        subjectId: subjectParam,
+        sort,
+      },
+    ],
+    queryFn: ({ pageParam, signal }) =>
+      api.files.page(
+        {
+          page: pageParam,
+          size: 24,
+          ...(debouncedQuery ? { q: debouncedQuery } : {}),
+          ...(type ? { type } : {}),
+          ...(degreeParam ? { degreeId: degreeParam } : {}),
+          ...(course ? { courseId: course } : {}),
+          ...(subjectParam ? { subjectId: subjectParam } : {}),
+          sort: SORTS[sort] || 'recent',
+        },
+        signal,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) => (lastPage?.last ? undefined : (lastPage?.page ?? 0) + 1),
     staleTime: 30_000,
   })
   const degreesQuery = useQuery({
@@ -66,7 +93,12 @@ export function ExplorePage() {
     staleTime: 5 * 60_000,
   })
 
-  const files = useMemo(() => filesQuery.data || [], [filesQuery.data])
+  const files = useMemo(
+    () => filesQuery.data?.pages.flatMap((page) => page.content ?? []) ?? [],
+    [filesQuery.data],
+  )
+  const totalElements =
+    filesQuery.data?.pages?.[filesQuery.data.pages.length - 1]?.totalElements ?? 0
   const degrees = useMemo(() => degreesQuery.data || [], [degreesQuery.data])
   const degree = degrees.find((item) => String(item.id) === String(degreeParam))
   const courses = useMemo(
@@ -111,57 +143,6 @@ export function ExplorePage() {
     if (query) next.set('q', query)
     setParams(next, { replace: true })
   }
-
-  const filtered = useMemo(() => {
-    const normalized = normalizeSearch(query.trim())
-    let list = files.filter((file) => {
-      if (type && file.fileType !== type) return false
-      if (degreeParam && String(file.degreeId) !== String(degreeParam)) return false
-      const subject = subjectsById.get(String(file.subjectId))
-      if (course && String(subject?.courseId) !== String(course)) return false
-      if (subjectParam && String(file.subjectId) !== String(subjectParam)) return false
-      if (!normalized) return true
-      const haystack = normalizeSearch(
-        [
-          file.fileName,
-          file.description,
-          file.subject,
-          file.subjectCode,
-          file.degreeName,
-          file.degreeCode,
-          file.uploaderUsername,
-          subject?.courseName,
-          FILE_TYPES[file.fileType]?.label,
-          searchAliases[file.fileType],
-        ]
-          .filter(Boolean)
-          .join(' '),
-      )
-      return haystack.includes(normalized)
-    })
-
-    if (sort === 'valoracion') {
-      list = [...list].sort((a, b) => Number(b.score || 0) - Number(a.score || 0))
-    } else if (sort === 'nombre') {
-      list = [...list].sort((a, b) => (a.fileName || '').localeCompare(b.fileName || '', 'es'))
-    } else if (sort === 'asignatura') {
-      list = [...list].sort((a, b) => {
-        const left = subjectsById.get(String(a.subjectId))?.name || a.subject || ''
-        const right = subjectsById.get(String(b.subjectId))?.name || b.subject || ''
-        return left.localeCompare(right, 'es')
-      })
-    }
-    return list
-  }, [
-    files,
-    type,
-    degreeParam,
-    course,
-    subjectParam,
-    query,
-    sort,
-    subjectsById,
-  ])
 
   const activeFilters = [type, degreeParam, course, subjectParam].filter(Boolean).length
   const selectedSubject = subjectParam ? subjectsById.get(String(subjectParam)) : null
@@ -306,8 +287,8 @@ export function ExplorePage() {
           <p className="mt-2 text-sm text-ink-soft">
             {filesQuery.isLoading
               ? 'Abriendo el catálogo…'
-              : `${formatNumber(filtered.length)} ${
-                  filtered.length === 1 ? 'material encontrado' : 'materiales encontrados'
+              : `${formatNumber(totalElements)} ${
+                  totalElements === 1 ? 'material encontrado' : 'materiales encontrados'
                 }`}
             {degree && (
               <>
@@ -347,12 +328,24 @@ export function ExplorePage() {
         </div>
       ) : filesQuery.isError ? (
         <ErrorState onRetry={() => filesQuery.refetch()} />
-      ) : filtered.length ? (
-        <div className="glass divide-y divide-ink/8 overflow-hidden rounded-2xl">
-          {filtered.map((file) => (
-            <FileRow key={file.id} file={file} showDegree />
-          ))}
-        </div>
+      ) : files.length ? (
+        <>
+          <div className="glass divide-y divide-ink/8 overflow-hidden rounded-2xl">
+            {files.map((file) => (
+              <FileRow key={file.id} file={file} showDegree />
+            ))}
+          </div>
+          {filesQuery.hasNextPage && (
+            <div className="mt-5 flex justify-center">
+              <Button
+                onClick={() => filesQuery.fetchNextPage()}
+                loading={filesQuery.isFetchingNextPage}
+              >
+                Cargar más materiales
+              </Button>
+            </div>
+          )}
+        </>
       ) : (
         <EmptyState
           icon={<BookOpenText size={22} weight="duotone" />}
