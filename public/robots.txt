@@ -1,0 +1,18 @@
+# Gradox — biblioteca colaborativa de la USC.
+# El contenido público (grados, catálogo, comunidad) se indexa; las pantallas
+# personales y de gestión no aportan nada en un buscador.
+
+User-agent: *
+Allow: /
+Disallow: /acceso
+Disallow: /registro
+Disallow: /verify
+Disallow: /verificar
+Disallow: /recuperar
+Disallow: /perfil
+Disallow: /subir
+Disallow: /propuestas
+Disallow: /gobernanza
+Disallow: /administracion
+
+Sitemap: https://gradox2.github.io/sitemap.xml
