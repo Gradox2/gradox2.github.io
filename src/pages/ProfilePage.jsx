@@ -37,7 +37,7 @@ function BadgeCard({ badge }) {
     <div className="flex items-center gap-3 rounded-2xl border border-ink/8 bg-white/36 p-3">
       <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-aqua-100/70 text-aqua-800">
         {badge.iconUrl ? (
-          <img src={badge.iconUrl} alt="" className="size-full object-cover" />
+          <img src={badge.iconUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
         ) : (
           <Medal size={20} weight="duotone" aria-hidden="true" />
         )}

@@ -21,7 +21,7 @@ export function Avatar({ name, src, size = 'md', className, ring = false }) {
       aria-hidden="true"
     >
       {src ? (
-        <img src={src} alt="" className="size-full object-cover" />
+        <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
       ) : name ? (
         <span style={{ fontVariationSettings: "'wght' 700" }}>{initials(name)}</span>
       ) : (
