@@ -104,14 +104,20 @@ export function UploadPage() {
 
   const pickFile = (nextFile) => {
     if (!nextFile) return
-    const looksPdf =
+    // Mismos tipos que admite el backend (whitelist con magic bytes): PDF e imágenes.
+    const isPdf =
       nextFile.type === 'application/pdf' || nextFile.name.toLowerCase().endsWith('.pdf')
-    if (!looksPdf) {
-      setErrors((prev) => ({ ...prev, file: 'El material debe ser un archivo PDF.' }))
+    const isImage =
+      nextFile.type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/.test(nextFile.name.toLowerCase())
+    if (!isPdf && !isImage) {
+      setErrors((prev) => ({
+        ...prev,
+        file: 'Solo PDF o imágenes (png, jpg, webp, gif).',
+      }))
       return
     }
     if (nextFile.size > MAX_SIZE) {
-      setErrors((prev) => ({ ...prev, file: 'El PDF no puede superar los 10 MB.' }))
+      setErrors((prev) => ({ ...prev, file: 'El archivo no puede superar los 10 MB.' }))
       return
     }
     setFile(nextFile)
@@ -125,7 +131,7 @@ export function UploadPage() {
     if (!form.description.trim()) next.description = 'Explica brevemente qué contiene.'
     else if (form.description.trim().length > 2000) next.description = 'Máximo 2000 caracteres.'
     if (!form.subjectId) next.subjectId = 'Elige la asignatura.'
-    if (!file) next.file = 'Adjunta el PDF que quieres proponer.'
+    if (!file) next.file = 'Adjunta el PDF o la imagen que quieres proponer.'
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -269,14 +275,14 @@ export function UploadPage() {
               </div>
 
               <div>
-                <p className="field-label">Archivo PDF</p>
+                <p className="field-label">Archivo (PDF o imagen)</p>
                 <input
                   ref={fileInput}
                   type="file"
-                  accept=".pdf,application/pdf"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/png,image/jpeg,image/webp,image/gif"
                   onChange={(event) => pickFile(event.target.files?.[0])}
                   className="sr-only"
-                  aria-label="Seleccionar archivo PDF"
+                  aria-label="Seleccionar archivo PDF o imagen"
                 />
                 {file ? (
                   <div className="flex items-center gap-4 rounded-3xl border border-aqua-200/70 bg-aqua-50/55 p-4">
@@ -324,9 +330,9 @@ export function UploadPage() {
                       <UploadSimple size={21} weight="duotone" aria-hidden="true" />
                     </span>
                     <span className="mt-3 text-sm font-semibold text-ink">
-                      Arrastra el PDF aquí o haz clic para elegirlo
+                      Arrastra el PDF o la imagen aquí, o haz clic para elegirlo
                     </span>
-                    <span className="mt-1 text-[0.65rem] text-ink-faint">PDF · máximo 10 MB</span>
+                    <span className="mt-1 text-[0.65rem] text-ink-faint">PDF o imagen · máximo 10 MB</span>
                   </button>
                 )}
                 {errors.file && <p className="mt-1.5 text-xs text-[#934b43]">{errors.file}</p>}
