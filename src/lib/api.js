@@ -372,6 +372,7 @@ export const api = {
 
   stats: {
     get: (signal) => request('stats', { signal }),
+    uptime: (signal) => request('stats/uptime', { signal }),
   },
 
   badges: {

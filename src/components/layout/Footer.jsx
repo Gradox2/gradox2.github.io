@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, ChatCircleDots, GithubLogo } from '@phosphor-icons/react'
 import { Logo } from '../ui/Logo'
+import { StatusWidget } from '../ui/StatusWidget'
 
 const columns = [
   {
@@ -98,7 +99,10 @@ export function Footer() {
 
         <div className="mt-10 flex flex-col gap-2 border-t border-ink/8 pt-5 text-[0.7rem] text-ink-faint sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Gradox2</p>
-          <p>GPL-3.0</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <StatusWidget />
+            <p>GPL-3.0</p>
+          </div>
         </div>
       </div>
     </footer>
