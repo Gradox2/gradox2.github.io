@@ -10,6 +10,10 @@ const API_BASE = (configuredApiUrl || inferredApiUrl).replace(/\/+$/, '')
 const SESSION_KEY = 'gradox.session'
 const SESSION_EVENT = 'gradox:session'
 const SESSION_EXPIRED_EVENT = 'gradox:session-expired'
+// Límites de tiempo de las llamadas de red: si la API no responde, abortamos el
+// fetch en lugar de dejar la UI esperando indefinidamente (skeletons infinitos).
+const NETWORK_TIMEOUT_MS = 25000
+const REFRESH_TIMEOUT_MS = 15000
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = 'UNKNOWN' } = {}) {
@@ -67,16 +71,58 @@ function expireSession() {
   }, 1000)
 }
 
+// fetch con límite de tiempo propio: el signal externo (React Query) y el
+// timeout comparten el mismo AbortController. Si el caller cancela, su
+// AbortError se propaga tal cual; si vence el tiempo, se traduce a ApiError.
+async function fetchWithTimeout(url, options = {}, timeoutMs = NETWORK_TIMEOUT_MS) {
+  const { signal, ...fetchOptions } = options
+  const controller = new AbortController()
+
+  // Si el signal externo aborta, abortamos también nuestro controller.
+  const abortFromCaller = () => controller.abort()
+  if (signal) {
+    if (signal.aborted) controller.abort()
+    else signal.addEventListener('abort', abortFromCaller)
+  }
+
+  let timedOut = false
+  const timer = window.setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+
+  try {
+    return await fetch(url, { ...fetchOptions, signal: controller.signal })
+  } catch (error) {
+    if (timedOut) {
+      throw new ApiError(
+        'La conexión con Gradox tardó demasiado. Comprueba tu red e inténtalo de nuevo.',
+        { code: 'NETWORK_TIMEOUT' },
+      )
+    }
+    throw error
+  } finally {
+    window.clearTimeout(timer)
+    if (signal) signal.removeEventListener('abort', abortFromCaller)
+  }
+}
+
 async function refreshSession() {
   const session = sessionStore.read()
   if (!session?.refreshToken) return null
 
   if (!refreshPromise) {
-    refreshPromise = fetch(`${API_BASE}/api/auth/token/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: session.refreshToken }),
-    })
+    // El refresh tiene un límite más corto que request(): si expira devolvemos
+    // null y el flujo existente hace logout local, sin lanzar al usuario.
+    refreshPromise = fetchWithTimeout(
+      `${API_BASE}/api/auth/token/refresh`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: session.refreshToken }),
+      },
+      REFRESH_TIMEOUT_MS,
+    )
       .then(async (response) => {
         if (!response.ok) return null
         const data = await response.json()
@@ -140,13 +186,15 @@ async function request(
 
   let response
   try {
-    response = await fetch(`${API_BASE}/${path.replace(/^\/+/, '')}`, {
+    response = await fetchWithTimeout(`${API_BASE}/${path.replace(/^\/+/, '')}`, {
       method,
       headers,
       body: requestBody,
       signal,
     })
   } catch (error) {
+    // El timeout propio llega ya traducido a ApiError: se respeta tal cual.
+    if (error instanceof ApiError) throw error
     if (error.name === 'AbortError') throw error
     throw new ApiError(
       'No se pudo conectar con Gradox. Comprueba que la API esté disponible e inténtalo de nuevo.',
